@@ -35,6 +35,8 @@ struct Application: Codable, Sendable, Identifiable, Equatable {
     var clientSecret: String = Identifier.secret()
     /// Empty accepts any redirect URI.
     var redirectURIs: [String] = []
+    /// Where the application starts a sign-in. Optional, since older data files lack it.
+    var signInURL: String?
     var groupsClaim: String = "groups"
     var scim: SCIMTarget = SCIMTarget()
     /// The bearer token the application manages its SSF streams with.

@@ -294,6 +294,12 @@ struct AdminRoutes: RouteCollection {
         guard !directory.applications.contains(where: { $0.id != id && $0.clientID == clientID }) else {
             throw Abort(.conflict, reason: "Another application has the client ID \(clientID)")
         }
+        if let text = application.signInURL?.trimmingCharacters(in: .whitespaces) {
+            application.signInURL = text.isEmpty ? nil : text
+            let url = URLComponents(string: text)
+            guard text.isEmpty || ["http", "https"].contains(url?.scheme?.lowercased()) && url?.host?.isEmpty == false
+            else { throw Abort(.badRequest, reason: "The sign-in address must be an http or https URL") }
+        }
         application.scim.baseURL = application.scim.baseURL.trimmingCharacters(in: .whitespaces).trimmingSuffix("/")
         let url = application.scim.baseURL
         guard url.isEmpty || ["http", "https"].contains(URL(string: url)?.scheme ?? "") else {

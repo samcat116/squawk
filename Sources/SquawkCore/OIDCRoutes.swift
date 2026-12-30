@@ -29,11 +29,57 @@ actor AuthorizationCodes {
     }
 }
 
+/// Applications take each `state` once, but the sign-in page can outlive it: the Back
+/// button returns to a page whose request is used up. This remembers which ones are, and
+/// who was picked there while the application starts a new sign-in.
+actor SignInRestarts {
+    struct Choice: Sendable {
+        var clientID: String
+        var userID: String
+        var groups: [String]?
+        var fault: TokenFault?
+        var expires = Date().addingTimeInterval(60)
+    }
+
+    private struct Used: Hashable {
+        var clientID: String
+        var state: String
+    }
+
+    private var used: [Used: Date] = [:]
+    private var choices: [String: Choice] = [:]
+
+    func markUsed(clientID: String, state: String?) {
+        guard let state else { return }
+        used = used.filter { $0.value > Date() }
+        used[Used(clientID: clientID, state: state)] = Date().addingTimeInterval(24 * 3600)
+    }
+
+    func isUsed(clientID: String, state: String?) -> Bool {
+        state.map { used[Used(clientID: clientID, state: $0)] != nil } ?? false
+    }
+
+    func keep(_ choice: Choice) -> String {
+        choices = choices.filter { $0.value.expires > Date() }
+        let id = Identifier.secret()
+        choices[id] = choice
+        return id
+    }
+
+    /// Once only, and only for the application it was made for.
+    func take(_ id: String?, clientID: String) -> Choice? {
+        guard let id, let choice = choices[id], choice.clientID == clientID else { return nil }
+        choices[id] = nil
+        return choice.expires > Date() ? choice : nil
+    }
+}
+
 /// OpenID Connect: the authorization code flow, with or without PKCE.
 struct OIDCRoutes: RouteCollection {
     let service: Service
     static let tokenLifetime = 3600
     static let cookie = "squawk_user"
+    static let restartCookie = "squawk_restart"
 
     func boot(routes: any RoutesBuilder) throws {
         routes.get(".well-known", "openid-configuration", use: discovery)
@@ -143,6 +189,15 @@ struct OIDCRoutes: RouteCollection {
             await note("Sign-in request refused", req, ok: false, note: "Only response_type=code is supported")
             return request.redirect([("error", "unsupported_response_type")], issuer: service.issuer)
         }
+        if let choice = await service.restarts.take(
+            req.cookies[Self.restartCookie]?.string, clientID: request.clientID),
+            let user = directory.user(choice.userID)
+        {
+            let response = try await signIn(user, request, req, groups: choice.groups, fault: choice.fault)
+            response.cookies[Self.restartCookie] = HTTPCookies.Value(
+                string: "", expires: Date(timeIntervalSince1970: 0), path: "/authorize")
+            return response
+        }
         if let user = directory.user(directory.settings.automaticUserID) {
             return try await signIn(user, request, req)
         }
@@ -155,6 +210,7 @@ struct OIDCRoutes: RouteCollection {
         return .html(
             Pages.signIn(
                 directory: directory, request: request, query: req.url.query ?? "",
+                isUsed: await service.restarts.isUsed(clientID: request.clientID, state: request.state),
                 currentUserID: req.cookies[Self.cookie]?.string))
     }
 
@@ -190,9 +246,23 @@ struct OIDCRoutes: RouteCollection {
             }
             user = known
         }
-        return try await signIn(
-            user, request, req, groups: choice.customGroups == nil ? nil : choice.groups ?? [],
-            fault: choice.fault.flatMap(TokenFault.init(rawValue:)))
+        let groups = choice.customGroups == nil ? nil : choice.groups ?? []
+        let fault = choice.fault.flatMap(TokenFault.init(rawValue:))
+        if let start = directory.application(clientID: request.clientID)?.signInURL,
+            await service.restarts.isUsed(clientID: request.clientID, state: request.state)
+        {
+            let id = await service.restarts.keep(
+                .init(clientID: request.clientID, userID: user.id, groups: groups, fault: fault))
+            await note(
+                "Starting a new sign-in as \(user.displayName)", req, ok: true, application: request.clientID,
+                note: "This page's sign-in was used already")
+            let response = Response(status: .seeOther, headers: ["Location": start, "Cache-Control": "no-store"])
+            response.cookies[Self.restartCookie] = HTTPCookies.Value(
+                string: id, maxAge: 60, path: "/authorize", isSecure: service.issuer.hasPrefix("https:"),
+                isHTTPOnly: true, sameSite: .lax)
+            return response
+        }
+        return try await signIn(user, request, req, groups: groups, fault: fault)
     }
 
     private func signIn(
@@ -206,6 +276,7 @@ struct OIDCRoutes: RouteCollection {
             .init(
                 clientID: request.clientID, redirectURI: request.redirectURI, challenge: request.challenge,
                 challengeIsPlain: request.challengeMethod != "S256", grant: grant))
+        await service.restarts.markUsed(clientID: request.clientID, state: request.state)
         await note(
             "\(user.displayName) signed in", req, ok: true, application: request.clientID,
             note: fault.map { "With a fault in the ID token: \($0.rawValue)" })

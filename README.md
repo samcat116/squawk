@@ -47,6 +47,9 @@ application that isn't on the list may sign in too, with any client ID and secre
 - The sign-in page lists everybody. Under its options you can change the groups or break
   the token for that one sign-in: bad signature, unknown key, wrong issuer, wrong
   audience, wrong nonce or expired.
+- To switch between people quickly, give Squawk the address where the application starts
+  a sign-in. Then go back to the sign-in page and pick somebody else: Squawk starts a new
+  sign-in for them, since applications accept each one only once.
 - For unattended tests, pick an automatic user in the settings and the page is skipped.
 
 <picture>

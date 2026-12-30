@@ -190,6 +190,7 @@ function editApplication(entry) {
       h("h2", {}, "Sign-in"),
       h("div", { class: "pair" }, field("Client ID", "clientID", app?.clientID, { placeholder: "Made up if empty" }), field("Client secret", "clientSecret", app?.clientSecret, { placeholder: "Made up if empty" })),
       h("label", { class: "stack" }, "Redirect URIs", h("textarea", { class: "field", name: "redirectURIs", rows: 2, value: (app?.redirectURIs ?? []).join("\n") }), h("small", {}, "One on each line. Leave it empty to accept any.")),
+      field("Sign-in address", "signInURL", app?.signInURL, { type: "url", placeholder: "https://app.example.com/login/squawk", help: "Optional. Where the application starts a sign-in here. Lets you go back to the sign-in page and pick somebody else." }),
       field("Groups claim", "groupsClaim", app?.groupsClaim ?? "groups"),
       h("h2", {}, "Provisioning"),
       field("SCIM address", "baseURL", app?.scim.baseURL, { placeholder: "https://app.example.com/scim/v2" }),
@@ -208,7 +209,7 @@ function editApplication(entry) {
       const body = {
         name: data.get("name").trim(), clientID: data.get("clientID").trim(),
         redirectURIs: data.get("redirectURIs").split("\n").map((line) => line.trim()).filter(Boolean),
-        groupsClaim: data.get("groupsClaim").trim(), ssfAudience: data.get("ssfAudience").trim(),
+        signInURL: data.get("signInURL").trim(), groupsClaim: data.get("groupsClaim").trim(), ssfAudience: data.get("ssfAudience").trim(),
         scim: {
           baseURL: data.get("baseURL").trim(), token: data.get("token").trim(), updateMethod: data.get("updateMethod"),
           automatic: data.has("automatic"), groupIDs: data.has("limited") ? data.getAll("groupIDs") : null,
