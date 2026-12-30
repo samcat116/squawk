@@ -6,6 +6,11 @@ SCIM, and sends it security signals over SSF. Use it to try the paths that are a
 to reach with a real provider: a person in no groups, an account that is disabled
 halfway through a session, a token with the wrong audience.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/people-dark.png">
+  <img src="docs/images/people-light.png" alt="The People page: six sample people, each with switches for their groups and buttons to send a signal or disable them">
+</picture>
+
 > [!WARNING]
 > There are no passwords, and the console has no sign-in. Whoever can open it can sign
 > in to every connected application as anyone. Keep it on loopback or a private network,
@@ -44,6 +49,11 @@ application that isn't on the list may sign in too, with any client ID and secre
   audience, wrong nonce or expired.
 - For unattended tests, pick an automatic user in the settings and the page is skipped.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sign-in-dark.png">
+  <img src="docs/images/sign-in-light.png" alt="The sign-in page: pick anybody from the list, or change the groups or break the ID token first">
+</picture>
+
 **Provisioning (SCIM 2.0).** Enter the application's SCIM address and token, then sync by
 hand or on every change. Only the differences are sent, as PATCH or PUT. An account that
 is already there under the same name is taken over, as real providers do. A user's
@@ -55,7 +65,17 @@ the page, and let it create its stream. Push and poll both work. Then pick an ev
 CAEP or RISC, a subject and a person, and send it. Signals can carry the same faults as
 ID tokens, and can be sent again unchanged to check that an application applies them once.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/signals-dark.png">
+  <img src="docs/images/signals-light.png" alt="The Signals page: CAEP and RISC events on the left, the person, subject and details on the right">
+</picture>
+
 The Activity page shows every request in both directions with its body.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/activity-dark.png">
+  <img src="docs/images/activity-light.png" alt="The Activity page with a session-revoked signal opened to show its contents">
+</picture>
 
 ## Use it from a script
 
