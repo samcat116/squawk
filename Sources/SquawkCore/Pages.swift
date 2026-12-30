@@ -16,7 +16,8 @@ enum Pages {
     }
 
     static func signIn(
-        directory: Directory, request: OIDCRoutes.AuthorizationRequest, query: String, currentUserID: String?
+        directory: Directory, request: OIDCRoutes.AuthorizationRequest, query: String, isUsed: Bool,
+        currentUserID: String?
     ) -> String {
         let application = directory.application(clientID: request.clientID)
         let hint = request.loginHint?.lowercased()
@@ -52,6 +53,12 @@ enum Pages {
         ]
         let options = faults.map { "<option value=\"\($0.0.rawValue)\">\($0.1)</option>" }.joined()
         let name = application?.name ?? request.clientID
+        let notice =
+            !isUsed
+            ? ""
+            : application?.signInURL == nil
+                ? "<p class=\"notice\">This page was used already, and most applications accept each sign-in only once. Start again from \(escape(name)), or add its sign-in address in Squawk to switch people from here.</p>"
+                : "<p class=\"notice\">You already signed in from this page. Picking somebody starts a new sign-in.</p>"
 
         return page(
             title: "Sign in to \(name)",
@@ -60,6 +67,7 @@ enum Pages {
                 <h1>Sign in to \(escape(name))</h1>
                 <p>Pick anybody. There are no passwords here.</p>
                 </header>
+                \(notice)
                 <form method="post" action="/authorize?\(escape(query))">
                 <input id="filter" class="field" type="search" placeholder="Filter people" aria-label="Filter people" autocomplete="off" hidden>
                 <ul class="people">\(rows.joined())</ul>

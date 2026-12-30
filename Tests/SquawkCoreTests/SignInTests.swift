@@ -170,6 +170,59 @@ import Testing
         }
     }
 
+    @Test func aUsedPageStartsANewSignIn() async throws {
+        try await Lab.run { lab in
+            let start = "http://127.0.0.1:1/start"
+            _ = try await lab.createApplication([
+                "name": "App", "clientID": "app", "clientSecret": "secret", "signInURL": .string(start),
+            ])
+            #expect(try await lab.send("GET", Self.query()).text.contains("already") == false)
+            #expect(try await lab.post(form: ["user": alice], to: Self.query()).redirect["code"] != nil)
+            #expect(try await lab.send("GET", Self.query()).text.contains("You already signed in from this page"))
+
+            // Back on the same page, Bob is picked with other groups.
+            let again = try await lab.send(
+                "POST", Self.query(), headers: ["Content-Type": "application/x-www-form-urlencoded"],
+                body: "user=\(bob)&customGroups=1&groups%5B%5D=Support")
+            #expect(again.status == 303)
+            #expect(again.headers.first(name: "Location") == start)
+            let cookie = again.headers.first(name: "Set-Cookie")?.split(separator: ";").first.map(String.init) ?? ""
+            #expect(cookie.hasPrefix("\(OIDCRoutes.restartCookie)="))
+
+            // Another application's request doesn't use the choice up.
+            let other = Self.query(["client_id": "other", "state": "other"])
+            #expect(try await lab.send("GET", other, headers: ["Cookie": cookie]).status == 200)
+
+            let fresh = Self.query(["state": "fresh"])
+            let signedIn = try await lab.send("GET", fresh, headers: ["Cookie": cookie])
+            #expect(signedIn.redirect["state"] == "fresh")
+            let tokens = try await Self.redeem(signedIn.redirect["code"], lab)
+            let claims = try await Self.verified(tokens.json["id_token"]?.string, lab)
+            #expect(claims?["sub"]?.string == bob)
+            #expect(claims?["groups"] == ["Support"])
+
+            // Once only: the next request shows the page again.
+            let next = Self.query(["state": "next"])
+            #expect(try await lab.send("GET", next, headers: ["Cookie": cookie]).status == 200)
+        }
+    }
+
+    @Test func aUsedPageWithoutASignInAddressOnlyWarns() async throws {
+        try await Lab.run { lab in
+            _ = try await lab.createApplication(["name": "App", "clientID": "app"])
+            _ = try await lab.post(form: ["user": alice], to: Self.query())
+            #expect(try await lab.send("GET", Self.query()).text.contains("This page was used already"))
+            // Sending a used state is a test of the application too.
+            let replayed = try await lab.post(form: ["user": bob], to: Self.query())
+            #expect(replayed.redirect["state"] == "a+b c")
+            #expect(replayed.redirect["code"] != nil)
+
+            let refused = try await lab.api(
+                "POST", "applications", ["name": "Bad", "signInURL": "javascript:alert(1)"])
+            #expect(refused.status == 400)
+        }
+    }
+
     @Test func aRegisteredApplicationKeepsToItsRedirectURIs() async throws {
         try await Lab.run { lab in
             _ = try await lab.createApplication([

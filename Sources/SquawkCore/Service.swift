@@ -10,6 +10,7 @@ struct Service: Sendable {
     let provisioner: Provisioner
     let transmitter: Transmitter
     let codes = AuthorizationCodes()
+    let restarts = SignInRestarts()
 
     init(issuer: String, store: Store, client: HTTPClient) {
         self.issuer = issuer
