@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: swift:6.4.0-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: build-${{ hashFiles('Package.resolved') }}
+      - run: swift format lint --strict --recursive Package.swift Sources Tests
+      - run: swift build --build-tests
+      - run: swift test --skip-build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t squawk .
+      - name: Start it
+        run: |
+          docker run -d --name squawk -p 9400:9400 squawk
+          for _ in $(seq 20); do curl -fs localhost:9400/health && break; sleep 1; done
+          curl -fs localhost:9400/ | grep -q "<html"
+          curl -fs localhost:9400/.well-known/openid-configuration
+          docker stop squawk
+          test "$(docker inspect -f '{{.State.ExitCode}}' squawk)" = 0

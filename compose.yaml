@@ -1,0 +1,16 @@
+services:
+  squawk:
+    build: .
+    image: squawk
+    restart: unless-stopped
+    environment:
+      # The address that browsers and applications use, such as https://idp.example.ts.net
+      SQUAWK_URL: ${SQUAWK_URL:-http://localhost:9400}
+    ports:
+      # Loopback only: the console has no sign-in. Put a proxy you trust in front.
+      - "127.0.0.1:${SQUAWK_PORT:-9400}:9400"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
